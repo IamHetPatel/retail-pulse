@@ -1,0 +1,58 @@
+services:
+  rabbitmq:
+    container_name: rabbitmq
+    image: rabbitmq:management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "rabbitmqctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  api-server:
+    container_name: api-server
+    build:
+      context: .
+      dockerfile: api-server/Dockerfile
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    networks:
+      - app-network
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - DB_PATH=/app/data/jobs.db
+    volumes:
+      - app-data:/app/data
+
+  worker:
+    container_name: worker
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - app-network
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - DB_PATH=/app/data/jobs.db
+    volumes:
+      - app-data:/app/data
+
+networks:
+  app-network:
+    name: app-network
+    driver: bridge
+
+volumes:
+  app-data:
